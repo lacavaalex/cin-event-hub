@@ -62,7 +62,7 @@ class AdminEventRead(EventRead):
 
 
 class FavoriteStatus(BaseModel):
-    """Estado atual do favorito de um usuário para um evento."""
+    """Estado atual do favorito de um aluno anônimo para um evento."""
 
     model_config = ConfigDict(from_attributes=True)
 

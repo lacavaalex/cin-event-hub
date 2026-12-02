@@ -69,6 +69,10 @@ _MARKDOWN_EMPHASIS = re.compile(
     r"(?<!\w)(?:\*{1,2}|_{1,2})(?!\s)([^*_\n]+?)(?<!\s)(?:\*{1,2}|_{1,2})(?!\w)"
 )
 _TYPO_HORAARIO = re.compile(r"(?i)\bHORAÁRIO\b")
+_SIGNATURE_LINE = re.compile(
+    r"(?i)^(?:atenciosamente|cordialmente|respeitosamente|abra[cç]os?|abs|"
+    r"att\.?|obrigad[oa]|thanks|regards|best regards)[\s,!.:]*$|^--$"
+)
 _TYPE_KEYWORDS: list[tuple[tuple[str, ...], str]] = [
     (("hackathon", "hackatona", "maratona"), "Hackathon"),
     (("palestra", "confer[eê]ncia", "keynote", "semin[aá]rio", "seminario", "mesa redonda"), "Palestra"),
@@ -255,6 +259,8 @@ def _extract_description(title: str, body: str) -> str:
     lines: list[str] = []
     for line in text.splitlines():
         line = line.strip().strip("-–:")
+        if _SIGNATURE_LINE.match(line):
+            break
         if not line or line == title_line or _FIELD_LINE.fullmatch(line):
             continue
         lines.append(line)

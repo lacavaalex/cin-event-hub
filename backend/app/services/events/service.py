@@ -1,10 +1,10 @@
 import datetime as dt
+import uuid
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
 from app.models.events.models import Event
-from app.repositories import user_repository
 from app.repositories.events import repository
 from app.schemas.events.schemas import EventCreate, EventUpdate, FavoriteStatus
 
@@ -15,10 +15,6 @@ LOCAL_TZ = ZoneInfo("America/Recife")
 
 class EventNotFoundError(Exception):
     """Nenhum evento com o ID informado."""
-
-
-class UserNotFoundError(Exception):
-    """Nenhum usuário com o ID informado."""
 
 
 class PastEventDateError(Exception):
@@ -57,28 +53,32 @@ def list_admin_events(db: Session) -> list[Event]:
     return repository.list_all(db)
 
 
-def list_favorite_events(db: Session, user_id: int) -> list[Event]:
-    """Retorna os eventos ativos e não expirados favoritados pelo usuário (US 6.2)."""
+def list_favorite_events(db: Session, anonymous_id: uuid.UUID) -> list[Event]:
+    """Retorna os eventos ativos e não expirados favoritados pelo aluno (US 6.2)."""
     today = dt.datetime.now(LOCAL_TZ).date()
-    return repository.list_favorite_events_by_user(db, user_id, min_date=today)
+    return repository.list_favorite_events_by_anonymous(
+        db, anonymous_id, min_date=today
+    )
 
 
-def favorite_event(db: Session, user_id: int, event_id: int) -> FavoriteStatus:
-    """Favorita um evento para o usuário de forma idempotente."""
+def favorite_event(
+    db: Session, anonymous_id: uuid.UUID, event_id: int
+) -> FavoriteStatus:
+    """Favorita um evento para o aluno anônimo de forma idempotente."""
     if repository.get_by_id(db, event_id) is None:
         raise EventNotFoundError(event_id)
-    if user_repository.get_by_id(db, user_id) is None:
-        raise UserNotFoundError(user_id)
 
-    if repository.get_favorite(db, user_id, event_id) is None:
-        repository.create_favorite(db, user_id, event_id)
+    if repository.get_favorite(db, anonymous_id, event_id) is None:
+        repository.create_favorite(db, anonymous_id, event_id)
 
     return FavoriteStatus(event_id=event_id, is_favorited=True)
 
 
-def unfavorite_event(db: Session, user_id: int, event_id: int) -> FavoriteStatus:
-    """Remove o favorito do usuário de forma idempotente."""
-    existing = repository.get_favorite(db, user_id, event_id)
+def unfavorite_event(
+    db: Session, anonymous_id: uuid.UUID, event_id: int
+) -> FavoriteStatus:
+    """Remove o favorito do aluno anônimo de forma idempotente."""
+    existing = repository.get_favorite(db, anonymous_id, event_id)
     if existing is not None:
         repository.delete_favorite(db, existing)
 

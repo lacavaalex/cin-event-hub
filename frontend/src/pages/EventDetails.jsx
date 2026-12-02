@@ -114,7 +114,12 @@ export default function EventDetails() {
               <p className="details-nolink">Link de inscrição não informado</p>
             )}
             <AddToCalendarButton event={event} url={link} />
-            <FavoriteButton key={`fav-${event.id}`} eventId={event.id} showLabel />
+            <FavoriteButton
+              key={`fav-${event.id}`}
+              eventId={event.id}
+              event={event}
+              showLabel
+            />
           </aside>
         </article>
       )}

@@ -1,64 +1,56 @@
 import { useState } from 'react';
-import { favoriteEvent, unfavoriteEvent } from '../../services/eventsApi';
-import {
-  addFavoriteId,
-  isEventFavorited,
-  removeFavoriteId,
-} from '../../services/favoritesStore';
+import { useFavorites } from '../../hooks/useFavorites';
 
 export default function FavoriteButton({
   eventId,
-  initialIsFavorited,
+  event,
   showLabel = false,
   onChange,
 }) {
-  const [isFavorited, setIsFavorited] = useState(
-    () => initialIsFavorited ?? isEventFavorited(eventId)
-  );
+  const { isFavorited, toggleFavorite, status } = useFavorites();
   const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const favorited = isFavorited(eventId);
+  const isLoading = status === 'loading';
 
   async function handleClick() {
-    if (isSaving) return;
+    if (isSaving || isLoading) return;
 
-    const next = !isFavorited;
-    setIsFavorited(next);
-    if (next) {
-      addFavoriteId(eventId);
-    } else {
-      removeFavoriteId(eventId);
-    }
-    onChange?.(next);
     setIsSaving(true);
+    setError('');
 
     try {
-      // Sincronização best-effort com a API (mantém o favorito local salvo no navegador).
-      if (next) {
-        await favoriteEvent(eventId);
-      } else {
-        await unfavoriteEvent(eventId);
-      }
+      const next = await toggleFavorite(eventId, event);
+      onChange?.(next);
     } catch {
-      // A preferência anônima permanece persistida em localStorage.
+      setError('Não foi possível atualizar o favorito. Tente novamente.');
     } finally {
       setIsSaving(false);
     }
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      disabled={isSaving}
-      aria-pressed={isFavorited}
-      aria-label={isFavorited ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-      className={`favorite-button${showLabel ? ' favorite-button--details' : ''}${
-        isFavorited ? ' is-favorited' : ''
-      }`}
-    >
-      <span aria-hidden="true">{isFavorited ? '★' : '☆'}</span>
-      {showLabel && (
-        <span>{isFavorited ? 'Salvo nos favoritos' : 'Favoritar evento'}</span>
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={isSaving || isLoading}
+        aria-pressed={favorited}
+        aria-label={favorited ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+        title={error || undefined}
+        className={`favorite-button${showLabel ? ' favorite-button--details' : ''}${
+          favorited ? ' is-favorited' : ''
+        }`}
+      >
+        <span aria-hidden="true">{favorited ? '★' : '☆'}</span>
+        {showLabel && (
+          <span>{favorited ? 'Salvo nos favoritos' : 'Favoritar evento'}</span>
+        )}
+      </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {error}
+      </span>
+    </>
   );
 }

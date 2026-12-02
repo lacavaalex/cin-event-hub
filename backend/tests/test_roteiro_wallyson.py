@@ -16,6 +16,7 @@ import datetime as dt
 import pathlib
 import shutil
 import subprocess
+import uuid
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,7 +30,6 @@ from app.database import get_db
 from app.main import app
 from app.models.event import Event
 from app.models.events.models import Favorite
-from app.models.user import User
 from app.repositories import user_repository
 from app.services.events import cleanup_scheduler
 from app.services.events.cleanup_service import LOCAL_TZ, clean_expired_events
@@ -216,17 +216,16 @@ def test_excluir_admin_criador_mantem_evento_com_admin_id_nulo(client, db_sessio
 
 # ---------- CT-24..27: limpeza ----------
 
-def test_limpeza_remove_favorito_do_evento_e_mantem_usuario(db_session):
-    usuario = _usuario(db_session, email="aluno@cin.ufpe.br", is_admin=False)
+def test_limpeza_remove_favorito_do_evento(db_session):
     evento = _evento(db_session, dt.date(2026, 8, 1))
-    db_session.add(Favorite(user_id=usuario.id, event_id=evento.id))
+    anonimo = uuid.UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+    db_session.add(Favorite(anonymous_id=anonimo, event_id=evento.id))
     db_session.commit()
 
     report = clean_expired_events(db_session, reference_date=dt.date(2026, 8, 2))
 
     assert report.expired_count == 1
     assert db_session.scalar(select(Favorite)) is None
-    assert db_session.get(User, usuario.id) is not None
 
 
 def test_cleanup_negado_para_usuario_comum_403(client, db_session):
