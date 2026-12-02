@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import '@testing-library/jest-dom';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import FavoriteButton from '../../../src/components/events/FavoriteButton';
 import { useFavorites } from '../../../src/hooks/useFavorites';
 
@@ -22,7 +21,10 @@ describe('FavoriteButton (US 6.1)', () => {
     toggleFavorite.mockReset();
   });
 
-  afterEach(() => vi.clearAllMocks());
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
 
   test('mostra o estado inicial e favorita via API ao clicar', async () => {
     toggleFavorite.mockResolvedValueOnce(true);
@@ -62,6 +64,9 @@ describe('FavoriteButton (US 6.1)', () => {
         'title',
         'Não foi possível atualizar o favorito. Tente novamente.'
       )
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Não foi possível atualizar o favorito. Tente novamente.'
     );
   });
 

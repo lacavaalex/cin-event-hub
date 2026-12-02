@@ -22,6 +22,17 @@
   border-radius: 4px;
   box-shadow: 4px 4px 0 var(--shadow-color);
 }
+.favorites-error p { margin: 0 0 16px; }
+.favorites-retry {
+  padding: 10px 20px;
+  border: 2px solid var(--ink);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  font-weight: 700;
+}
+.favorites-retry:hover { background: var(--surface-soft); }
 .favorites-list {
   display: grid;
   gap: 16px;

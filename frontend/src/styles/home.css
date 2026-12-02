@@ -94,18 +94,6 @@
 .event-title a { color: inherit; text-decoration: none; }
 .event-title a::after { content: ''; position: absolute; inset: 0; }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 .home-search { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 8px 0 16px; }
 .home-search input {
   flex: 1 1 280px;

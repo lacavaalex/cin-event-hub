@@ -4,9 +4,12 @@ import { FavoritesContext } from './favoritesContextValue';
 
 export function FavoritesProvider({ children }) {
   const [state, setState] = useState({ status: 'loading', events: [], error: null });
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
+
+    setState((current) => ({ status: 'loading', events: current.events, error: null }));
 
     getFavorites(controller.signal)
       .then((events) => {
@@ -18,11 +21,15 @@ export function FavoritesProvider({ children }) {
       })
       .catch((error) => {
         if (error.name === 'AbortError') return;
-        setState({ status: 'error', events: [], error });
+        setState((current) => ({
+          status: 'error',
+          events: current.events,
+          error,
+        }));
       });
 
     return () => controller.abort();
-  }, []);
+  }, [reloadToken]);
 
   const favoriteIds = useMemo(
     () => new Set(state.events.map((event) => Number(event.id))),
@@ -33,6 +40,10 @@ export function FavoritesProvider({ children }) {
     (eventId) => favoriteIds.has(Number(eventId)),
     [favoriteIds]
   );
+
+  const reload = useCallback(() => {
+    setReloadToken((token) => token + 1);
+  }, []);
 
   const toggleFavorite = useCallback(
     async (eventId, event) => {
@@ -81,6 +92,7 @@ export function FavoritesProvider({ children }) {
         error: state.error,
         isFavorited,
         toggleFavorite,
+        reload,
       }}
     >
       {children}

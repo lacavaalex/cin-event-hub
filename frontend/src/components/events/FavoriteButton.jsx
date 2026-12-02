@@ -31,21 +31,26 @@ export default function FavoriteButton({
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleClick}
-      disabled={isSaving || isLoading}
-      aria-pressed={favorited}
-      aria-label={favorited ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-      title={error || undefined}
-      className={`favorite-button${showLabel ? ' favorite-button--details' : ''}${
-        favorited ? ' is-favorited' : ''
-      }`}
-    >
-      <span aria-hidden="true">{favorited ? '★' : '☆'}</span>
-      {showLabel && (
-        <span>{favorited ? 'Salvo nos favoritos' : 'Favoritar evento'}</span>
-      )}
-    </button>
+    <>
+      <button
+        type="button"
+        onClick={handleClick}
+        disabled={isSaving || isLoading}
+        aria-pressed={favorited}
+        aria-label={favorited ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+        title={error || undefined}
+        className={`favorite-button${showLabel ? ' favorite-button--details' : ''}${
+          favorited ? ' is-favorited' : ''
+        }`}
+      >
+        <span aria-hidden="true">{favorited ? '★' : '☆'}</span>
+        {showLabel && (
+          <span>{favorited ? 'Salvo nos favoritos' : 'Favoritar evento'}</span>
+        )}
+      </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {error}
+      </span>
+    </>
   );
 }

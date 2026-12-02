@@ -8,7 +8,7 @@ import '../styles/home.css';
 
 export default function FavoritesPage() {
   const anonymousId = useMemo(() => getAnonymousUserId(), []);
-  const { events, status } = useFavorites();
+  const { events, status, reload } = useFavorites();
   const favoriteEvents = useMemo(() => sortByDate(events), [events]);
 
   return (
@@ -21,12 +21,15 @@ export default function FavoritesPage() {
       {status === 'loading' && <p role="status">Carregando favoritos...</p>}
 
       {status === 'error' && (
-        <p role="alert" className="favorites-empty">
-          Não foi possível sincronizar os favoritos. Tente novamente.
-        </p>
+        <div role="alert" className="favorites-empty favorites-error">
+          <p>Não foi possível sincronizar os favoritos. Tente novamente.</p>
+          <button type="button" className="favorites-retry" onClick={reload}>
+            Tentar novamente
+          </button>
+        </div>
       )}
 
-      {status !== 'loading' && favoriteEvents.length === 0 && (
+      {status === 'success' && favoriteEvents.length === 0 && (
         <p className="favorites-empty">Você ainda não tem eventos favoritos</p>
       )}
 
