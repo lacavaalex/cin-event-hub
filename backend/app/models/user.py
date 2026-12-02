@@ -2,8 +2,8 @@
 
 A tabela é criada pelo ``database/001_schema.sql``; este model só a mapeia no
 SQLAlchemy, com nomes de atributo em inglês e o nome real da coluna como primeiro
-argumento de ``mapped_column``. Ele é necessário porque ``favorito.id_usuario``
-aponta para ``usuario``: sem o model, o ``Base.metadata.create_all`` falha com
+argumento de ``mapped_column``. Ele é necessário porque ``events.admin_id`` aponta para
+``usuario``: sem o model, o ``Base.metadata.create_all`` falha com
 NoReferencedTableError e a aplicação não sobe.
 """
 

@@ -24,7 +24,7 @@ from app.core.config import (
 from app.core.security import hash_password
 from app.database.database import Base, SessionLocal, engine
 from app.models.event import Event  # noqa: F401 — registra o model no metadata
-from app.models.user import User  # noqa: F401 — registra o model no metadata (usuario/admin, FK de favorito e events)
+from app.models.user import User  # noqa: F401 — registra o model no metadata (usuario/admin e FK de events)
 from app.models.extraction_log import ExtractionLog  # noqa: F401 — registra o model no metadata
 from app.models.events.models import Favorite  # noqa: F401 — registra o model no metadata
 from app.repositories import user_repository

@@ -1,88 +1,74 @@
-import { describe, test, expect, vi, afterEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import "@testing-library/jest-dom";
-import FavoriteButton from "../../../src/components/events/FavoriteButton";
-import { favoriteEvent, unfavoriteEvent } from "../../../src/services/eventsApi";
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import FavoriteButton from '../../../src/components/events/FavoriteButton';
+import { useFavorites } from '../../../src/hooks/useFavorites';
 
-vi.mock("../../../src/services/eventsApi");
+vi.mock('../../../src/hooks/useFavorites');
 
-describe("FavoriteButton (US 6.1)", () => {
+const EVENT = { id: 1, title: 'Evento' };
+const toggleFavorite = vi.fn();
+
+function mockFavorites({ favorited = false, status = 'success' } = {}) {
+  useFavorites.mockReturnValue({
+    isFavorited: vi.fn(() => favorited),
+    toggleFavorite,
+    status,
+  });
+}
+
+describe('FavoriteButton (US 6.1)', () => {
+  beforeEach(() => {
+    toggleFavorite.mockReset();
+  });
+
   afterEach(() => vi.clearAllMocks());
 
-  test(
-    "Dado um evento não favoritado, quando o usuário clica, " +
-      "então favorita via API e o ícone fica ativo",
-    async () => {
-      favoriteEvent.mockResolvedValueOnce({ event_id: 1, is_favorited: true });
+  test('mostra o estado inicial e favorita via API ao clicar', async () => {
+    toggleFavorite.mockResolvedValueOnce(true);
+    mockFavorites({ favorited: false });
 
-      render(<FavoriteButton eventId={1} initialIsFavorited={false} />);
-      const button = screen.getByRole("button");
-      expect(button).toHaveAttribute("aria-pressed", "false");
-
-      fireEvent.click(button);
-
-      expect(button).toHaveAttribute("aria-pressed", "true");
-      await waitFor(() => expect(favoriteEvent).toHaveBeenCalledWith(1));
-      expect(unfavoriteEvent).not.toHaveBeenCalled();
-    }
-  );
-
-  test(
-    "Dado um evento favoritado, quando o usuário clica, " +
-      "então remove via API e o ícone fica inativo",
-    async () => {
-      unfavoriteEvent.mockResolvedValueOnce({ event_id: 1, is_favorited: false });
-
-      render(<FavoriteButton eventId={1} initialIsFavorited={true} />);
-      const button = screen.getByRole("button");
-      expect(button).toHaveAttribute("aria-pressed", "true");
-
-      fireEvent.click(button);
-
-      expect(button).toHaveAttribute("aria-pressed", "false");
-      await waitFor(() => expect(unfavoriteEvent).toHaveBeenCalledWith(1));
-      expect(favoriteEvent).not.toHaveBeenCalled();
-    }
-  );
-
-  test("se a chamada à API falhar ao favoritar, o ícone volta ao estado anterior", async () => {
-    favoriteEvent.mockRejectedValueOnce(new Error("network error"));
-
-    render(<FavoriteButton eventId={1} initialIsFavorited={false} />);
-    const button = screen.getByRole("button");
+    render(<FavoriteButton eventId={1} event={EVENT} />);
+    const button = screen.getByRole('button');
+    expect(button).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(button);
-    expect(button).toHaveAttribute("aria-pressed", "true"); 
 
-    await waitFor(() => expect(button).toHaveAttribute("aria-pressed", "false")); 
+    await waitFor(() => expect(toggleFavorite).toHaveBeenCalledWith(1, EVENT));
   });
 
-  test("chama onChange com o novo estado após o sucesso da API", async () => {
-    favoriteEvent.mockResolvedValueOnce({ event_id: 1, is_favorited: true });
-    const handleChange = vi.fn();
+  test('desfavorita quando o evento já está salvo', async () => {
+    toggleFavorite.mockResolvedValueOnce(false);
+    mockFavorites({ favorited: true });
 
-    render(<FavoriteButton eventId={1} initialIsFavorited={false} onChange={handleChange} />);
-    fireEvent.click(screen.getByRole("button"));
+    render(<FavoriteButton eventId={1} event={EVENT} />);
+    const button = screen.getByRole('button');
+    expect(button).toHaveAttribute('aria-pressed', 'true');
 
-    await waitFor(() => expect(handleChange).toHaveBeenCalledWith(true));
+    fireEvent.click(button);
+
+    await waitFor(() => expect(toggleFavorite).toHaveBeenCalledWith(1, EVENT));
   });
 
-  test("ignora cliques repetidos enquanto uma chamada está em andamento", async () => {
-    let resolveCall;
-    favoriteEvent.mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveCall = resolve;
-      })
+  test('exibe mensagem de erro se a chamada falhar', async () => {
+    toggleFavorite.mockRejectedValueOnce(new Error('network error'));
+    mockFavorites();
+
+    render(<FavoriteButton eventId={1} event={EVENT} />);
+    fireEvent.click(screen.getByRole('button'));
+
+    await waitFor(() =>
+      expect(screen.getByRole('button')).toHaveAttribute(
+        'title',
+        'Não foi possível atualizar o favorito. Tente novamente.'
+      )
     );
+  });
 
-    render(<FavoriteButton eventId={1} initialIsFavorited={false} />);
-    const button = screen.getByRole("button");
+  test('fica desabilitado enquanto os favoritos carregam', () => {
+    mockFavorites({ status: 'loading' });
 
-    fireEvent.click(button); // dispara a chamada
-    fireEvent.click(button); // deveria ser ignorado: isSaving ainda é true
-    fireEvent.click(button);
-
-    resolveCall({ event_id: 1, is_favorited: true });
-    await waitFor(() => expect(favoriteEvent).toHaveBeenCalledTimes(1));
+    render(<FavoriteButton eventId={1} event={EVENT} />);
+    expect(screen.getByRole('button')).toBeDisabled();
   });
 });

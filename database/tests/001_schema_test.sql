@@ -289,22 +289,18 @@ SELECT pg_temp.deve_inserir('extração processada sem evento (evento já apagad
 -- =====================================================================
 -- favorito
 -- =====================================================================
-SELECT pg_temp.deve_inserir('aluno favorita um evento', $q$
-    INSERT INTO favorito (id_usuario, id_events)
-    VALUES ((SELECT id_usuario FROM usuario WHERE email = 'aluno@cin.ufpe.br'),
+SELECT pg_temp.deve_inserir('aluno anônimo favorita um evento', $q$
+    INSERT INTO favorito (id_aluno, id_events)
+    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
             (SELECT id_event FROM events WHERE title = 'Hackathon X'))$q$);
 SELECT pg_temp.deve_falhar('favoritar o mesmo evento duas vezes', $q$
-    INSERT INTO favorito (id_usuario, id_events)
-    VALUES ((SELECT id_usuario FROM usuario WHERE email = 'aluno@cin.ufpe.br'),
+    INSERT INTO favorito (id_aluno, id_events)
+    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
             (SELECT id_event FROM events WHERE title = 'Hackathon X'))$q$,
     'pk_favorito');
-SELECT pg_temp.deve_falhar('favorito de usuário inexistente', $q$
-    INSERT INTO favorito (id_usuario, id_events)
-    VALUES (999999, (SELECT id_event FROM events WHERE title = 'Hackathon X'))$q$,
-    'fk_favorito_usuario');
 SELECT pg_temp.deve_falhar('favorito de evento inexistente', $q$
-    INSERT INTO favorito (id_usuario, id_events)
-    VALUES ((SELECT id_usuario FROM usuario WHERE email = 'aluno@cin.ufpe.br'), 999999)$q$,
+    INSERT INTO favorito (id_aluno, id_events)
+    VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 999999)$q$,
     'fk_favorito_evento');
 
 -- =====================================================================
@@ -313,18 +309,18 @@ SELECT pg_temp.deve_falhar('favorito de evento inexistente', $q$
 -- favorito some junto com o evento (CASCADE)
 INSERT INTO events (title, description, event_type, int_event_date, int_event_time, event_location, registration_link)
 VALUES ('Evento para apagar', 'd', 'Outro', '2026-12-20', '10:00', 'CIn', 'https://x.com');
-INSERT INTO favorito (id_usuario, id_events)
-SELECT (SELECT id_usuario FROM usuario WHERE email = 'maria@cin.ufpe.br'), id_event
+INSERT INTO favorito (id_aluno, id_events)
+SELECT 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', id_event
 FROM events WHERE title = 'Evento para apagar';
 DELETE FROM events WHERE title = 'Evento para apagar';
 SELECT pg_temp.verificar('apagar o evento apaga os favoritos dele',
-    (SELECT count(*) FROM favorito f JOIN usuario u ON u.id_usuario = f.id_usuario
-     WHERE u.email = 'maria@cin.ufpe.br') = 0);
+    (SELECT count(*) FROM favorito
+     WHERE id_aluno = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb') = 0);
 
--- apagar o usuário apaga os favoritos dele
+-- favoritos anônimos não dependem de usuário cadastrado
 DELETE FROM usuario WHERE email = 'aluno@cin.ufpe.br';
-SELECT pg_temp.verificar('apagar o aluno apaga os favoritos dele e mantém o evento favoritado',
-    (SELECT count(*) FROM favorito) = 0
+SELECT pg_temp.verificar('apagar o aluno não apaga o favorito anônimo e mantém o evento',
+    (SELECT count(*) FROM favorito) = 1
     AND (SELECT count(*) FROM events WHERE title = 'Hackathon X') = 1);
 
 -- apagar o admin mantém o evento, com admin_id nulo (SET NULL)

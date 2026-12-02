@@ -5,6 +5,7 @@ Complementa os testes SQL de ``database/tests``: aqui o caminho é o do backend
 """
 
 import datetime as dt
+import uuid
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -17,6 +18,7 @@ from app.models.extraction_log import ExtractionLog
 from app.models.user import User
 
 LOCAL_TZ = ZoneInfo("America/Recife")
+ANONYMOUS_ID = uuid.UUID("11111111-1111-4111-8111-111111111111")
 
 
 def _usuario(db, email="ana@cin.ufpe.br", **extra):
@@ -79,53 +81,50 @@ def test_usuario_campo_vazio_e_recusado(db_session, campo):
     db_session.rollback()
 
 
-def test_apagar_usuario_remove_favoritos_e_mantem_evento(db_session):
+def test_apagar_usuario_nao_afeta_favorito_anonimo(db_session):
     usuario, evento = _usuario(db_session), _evento(db_session)
-    db_session.add(Favorite(user_id=usuario.id, event_id=evento.id))
+    db_session.add(Favorite(anonymous_id=ANONYMOUS_ID, event_id=evento.id))
     db_session.commit()
     db_session.delete(usuario)
     db_session.commit()
-    assert db_session.scalar(select(Favorite)) is None
+    assert db_session.scalar(select(Favorite)) is not None
     assert db_session.get(Event, evento.id) is not None
 
 
 # ---------- favorito ----------
 
 def test_favorito_grava_e_le(db_session):
-    usuario, evento = _usuario(db_session), _evento(db_session)
-    db_session.add(Favorite(user_id=usuario.id, event_id=evento.id))
+    evento = _evento(db_session)
+    db_session.add(Favorite(anonymous_id=ANONYMOUS_ID, event_id=evento.id))
     db_session.commit()
     fav = db_session.scalar(select(Favorite))
-    assert (fav.user_id, fav.event_id) == (usuario.id, evento.id)
+    assert (fav.anonymous_id, fav.event_id) == (ANONYMOUS_ID, evento.id)
 
 
 def test_favorito_duplicado_e_recusado(db_session):
-    usuario, evento = _usuario(db_session), _evento(db_session)
-    db_session.add(Favorite(user_id=usuario.id, event_id=evento.id))
+    evento = _evento(db_session)
+    db_session.add(Favorite(anonymous_id=ANONYMOUS_ID, event_id=evento.id))
     db_session.commit()
-    db_session.add(Favorite(user_id=usuario.id, event_id=evento.id))
+    db_session.add(Favorite(anonymous_id=ANONYMOUS_ID, event_id=evento.id))
     with pytest.raises(IntegrityError):
         db_session.commit()
     db_session.rollback()
 
 
-def test_favorito_com_usuario_ou_evento_inexistente_e_recusado(db_session):
-    usuario, evento = _usuario(db_session), _evento(db_session)
-    for par in [(usuario.id, 9999), (9999, evento.id)]:
-        db_session.add(Favorite(user_id=par[0], event_id=par[1]))
-        with pytest.raises(IntegrityError):
-            db_session.commit()
-        db_session.rollback()
+def test_favorito_com_evento_inexistente_e_recusado(db_session):
+    db_session.add(Favorite(anonymous_id=ANONYMOUS_ID, event_id=9999))
+    with pytest.raises(IntegrityError):
+        db_session.commit()
+    db_session.rollback()
 
 
 def test_apagar_evento_remove_favoritos(db_session):
-    usuario, evento = _usuario(db_session), _evento(db_session)
-    db_session.add(Favorite(user_id=usuario.id, event_id=evento.id))
+    evento = _evento(db_session)
+    db_session.add(Favorite(anonymous_id=ANONYMOUS_ID, event_id=evento.id))
     db_session.commit()
     db_session.delete(evento)
     db_session.commit()
     assert db_session.scalar(select(Favorite)) is None
-    assert db_session.get(User, usuario.id) is not None
 
 
 # ---------- events ----------

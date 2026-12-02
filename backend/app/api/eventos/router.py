@@ -13,6 +13,7 @@ POST /events/cleanup           → dispara limpeza de expirados (US 5.1/5.2, pro
 """
 
 import datetime as dt
+import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.orm import Session
@@ -46,8 +47,10 @@ router = APIRouter(prefix="/events", tags=["events"])
 
 
 
-def get_current_user_id(x_user_id: int = Header(..., alias="X-User-Id")) -> int:
-    """Obtém o ID do aluno pelo header enquanto não há autenticação de aluno."""
+def get_current_anonymous_id(
+    x_user_id: uuid.UUID = Header(..., alias="X-User-Id"),
+) -> uuid.UUID:
+    """Obtém o UUID anônimo do aluno pelo header (sem login de aluno)."""
     return x_user_id
 
 
@@ -122,35 +125,33 @@ def list_admin(db: Session = Depends(get_db)):
 @router.get("/favorites", response_model=list[EventRead])
 def list_favorites(
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id),
+    anonymous_id: uuid.UUID = Depends(get_current_anonymous_id),
 ):
     """Lista os eventos ativos e não expirados favoritados pelo aluno (US 6.2)."""
-    return service.list_favorite_events(db, user_id)
+    return service.list_favorite_events(db, anonymous_id)
 
 
 @router.post("/{event_id}/favorite", response_model=FavoriteStatus)
 def favorite_event(
     event_id: int,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id),
+    anonymous_id: uuid.UUID = Depends(get_current_anonymous_id),
 ):
     """Favorita um evento de forma idempotente."""
     try:
-        return service.favorite_event(db, user_id, event_id)
+        return service.favorite_event(db, anonymous_id, event_id)
     except service.EventNotFoundError:
         raise HTTPException(status_code=404, detail="Evento não encontrado")
-    except service.UserNotFoundError:
-        raise HTTPException(status_code=404, detail="Usuário não encontrado")
 
 
 @router.delete("/{event_id}/favorite", response_model=FavoriteStatus)
 def unfavorite_event(
     event_id: int,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id),
+    anonymous_id: uuid.UUID = Depends(get_current_anonymous_id),
 ):
     """Remove um favorito de forma idempotente."""
-    return service.unfavorite_event(db, user_id, event_id)
+    return service.unfavorite_event(db, anonymous_id, event_id)
 
 
 # -- Busca por ID (US 2.2) --

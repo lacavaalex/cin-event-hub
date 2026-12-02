@@ -5,7 +5,7 @@ realmente foi gravado, para provar a ligação rota ↔ tabela:
 
     /auth/login            → usuario
     /events (CRUD)         → events
-    /events/{id}/favorite  → favorito (e usuario, pela FK)
+    /events/{id}/favorite  → favorito (aluno anônimo por UUID)
     /extraction/run        → extracao (+ events)
 """
 
@@ -19,7 +19,6 @@ from sqlalchemy import text
 from app.core.security import hash_password
 from app.database import get_db
 from app.main import app
-from app.models.user import User
 from app.repositories import user_repository
 from app.services.extracao_email.extraction_service import run_extraction
 from app.services.extracao_email.gmail_client import RawEmail
@@ -182,20 +181,19 @@ def test_excluir_evento(client, db_session, auth, criar_eventos):
     assert client.delete(f"/events/{evento.id}", headers=auth).status_code == 404
 
 
-@pytest.fixture()
-def usuario(db_session):
-    u = User(name="Ana", email="ana@cin.ufpe.br", hashed_password="h", profile_name="ana")
-    db_session.add(u)
-    db_session.commit()
-    return u
+ANONYMOUS_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 
-def test_favoritar_e_desfavoritar_grava_na_tabela_favorito(client, db_session, usuario, criar_eventos):
+def test_favoritar_e_desfavoritar_grava_na_tabela_favorito(client, db_session, criar_eventos):
     evento = criar_eventos(1)[0]
-    h = {"X-User-Id": str(usuario.id)}
+    h = {"X-User-Id": ANONYMOUS_ID}
     r = client.post(f"/events/{evento.id}/favorite", headers=h)
     assert r.json() == {"event_id": evento.id, "is_favorited": True}
-    assert _contar(db_session, "favorito", f"id_usuario={usuario.id} AND id_events={evento.id}") == 1
+    assert _contar(
+        db_session,
+        "favorito",
+        f"id_aluno='{ANONYMOUS_ID}' AND id_events={evento.id}",
+    ) == 1
     client.post(f"/events/{evento.id}/favorite", headers=h)
     assert _contar(db_session, "favorito") == 1
     r = client.delete(f"/events/{evento.id}/favorite", headers=h)
@@ -204,8 +202,10 @@ def test_favoritar_e_desfavoritar_grava_na_tabela_favorito(client, db_session, u
     assert client.delete(f"/events/{evento.id}/favorite", headers=h).status_code == 200
 
 
-def test_favoritar_evento_inexistente_404(client, usuario):
-    assert client.post("/events/9999/favorite", headers={"X-User-Id": str(usuario.id)}).status_code == 404
+def test_favoritar_evento_inexistente_404(client):
+    assert client.post(
+        "/events/9999/favorite", headers={"X-User-Id": ANONYMOUS_ID}
+    ).status_code == 404
 
 
 def test_favoritar_sem_header_422(client, criar_eventos):
@@ -213,19 +213,20 @@ def test_favoritar_sem_header_422(client, criar_eventos):
     assert client.post(f"/events/{evento.id}/favorite").status_code == 422
 
 
-def test_favoritar_com_usuario_inexistente_404(client, db_session, criar_eventos):
+def test_favoritar_com_uuid_anonimo_sem_cadastro_funciona(client, db_session, criar_eventos):
     evento = criar_eventos(1)[0]
-    r = client.post(f"/events/{evento.id}/favorite", headers={"X-User-Id": "9999"})
-    assert r.status_code == 404
-    assert _contar(db_session, "favorito") == 0
+    r = client.post(
+        f"/events/{evento.id}/favorite", headers={"X-User-Id": ANONYMOUS_ID}
+    )
+    assert r.status_code == 200
+    assert _contar(db_session, "favorito") == 1
 
 
-def test_excluir_evento_remove_favoritos(client, db_session, auth, usuario, criar_eventos):
+def test_excluir_evento_remove_favoritos(client, db_session, auth, criar_eventos):
     evento = criar_eventos(1)[0]
-    client.post(f"/events/{evento.id}/favorite", headers={"X-User-Id": str(usuario.id)})
+    client.post(f"/events/{evento.id}/favorite", headers={"X-User-Id": ANONYMOUS_ID})
     client.delete(f"/events/{evento.id}", headers=auth)
     assert _contar(db_session, "favorito") == 0
-    assert db_session.scalar(text("SELECT count(*) FROM usuario WHERE email = :e"), {"e": usuario.email}) == 1
 
 
 class GmailFake:
