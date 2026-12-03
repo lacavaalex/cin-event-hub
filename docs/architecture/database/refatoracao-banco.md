@@ -1,6 +1,8 @@
 # Refatoração do banco de dados: decisões e mudanças (v1.0)
 
-Documento de mudanças do banco combinado na retrospectiva da Sprint 4 (30/10/2026): registra **o que mudou**, **por quê**, **o que ficou de fora** e **o que foi mexido em código de outras pessoas**. Complementa [`migracao-postgresql.md`](migracao-postgresql.md) (o backend em PostgreSQL) e [`paginacao-eventos.md`](paginacao-eventos.md) (IESI-71/70). Esses dois chegam à develop junto com a branch `refactor/banco-testes-seed` (ver o estado na seção 1).
+> **Nota de vigência (27/11/2026):** este documento é um registro histórico do banco na época em que foi escrito. O schema vigente é o `database/001_schema.sql`, com quatro tabelas (`usuario`, `events`, `extracao`, `favorito`). Referências a `email_associado`, às tabelas `admins` e `extraction_logs` e às colunas antigas de `extracao` (`message_id`, `thread_id`, `body_hash`, `json_output`) não refletem o schema atual. A partir do E6, o favorito usa `id_aluno UUID`; veja [`favoritos-anonimos.md`](../../reports/technical/favoritos-anonimos.md).
+
+Documento de mudanças do banco combinado na retrospectiva da Sprint 4 (30/10/2026): registra **o que mudou**, **por quê**, **o que ficou de fora** e **o que foi mexido em código de outras pessoas**. Complementa [`migracao-postgresql.md`](migracao-postgresql.md) (o backend em PostgreSQL) e [`paginacao-eventos.md`](../../reports/technical/paginacao-eventos.md) (IESI-71/70). Esses dois chegam à develop junto com a branch `refactor/banco-testes-seed` (ver o estado na seção 1).
 
 **Fontes:** Backlog v3 (DoD D1–D10, riscos), Resumo da Sprint Planning 02, modelo relacional e EER do projeto, schema do José (`Banco-de-dados-completo`).
 **Regra usada:** a user story manda; na falta dela, o modelo relacional/EER; na falta dos dois, a menor mudança que não quebra nada. Cada task só faz o que a própria task pede.
@@ -17,12 +19,12 @@ Documento de mudanças do banco combinado na retrospectiva da Sprint 4 (30/10/20
 | PR #19 IESI-71 | Bruno | LIMIT/OFFSET na consulta de eventos | mesclado em `refactor/banco-testes-seed` |
 | PR #20 IESI-70 | Bruno | `GET /events` paginado | mesclado em `refactor/banco-testes-seed` (06/11) |
 | `fix(database)` índice no teste | Bruno | `001_schema_test.sql` passa a esperar o índice de sucesso de extração | aplicado; a suíte atual passa (ver P1) |
-| IESI-60 | Bruno | minimização de dados dos e-mails (LGPD) — ver [`lgpd-minimizacao-dados.md`](lgpd-minimizacao-dados.md) | este PR |
+| IESI-60 | Bruno | minimização de dados dos e-mails (LGPD) — ver [`lgpd-minimizacao-dados.md`](../../reports/technical/lgpd-minimizacao-dados.md) | este PR |
 | E6 — US 6.1/6.2 | Alex | favoritos anônimos por UUID, sem login de aluno | branch `feat/e6-favoritos-completo`; migração `006` |
 
 **Estado em 07/11/2026 (histórico):** a `develop` termina no PR #16 e **ainda não tem** o banco do José nem a branch `refactor/banco-testes-seed` (que reúne #17–#20). Nenhum PR está aberto. A `Banco-de-dados-completo` do José tem 2 commits (seeds 003–006 e o índice renomeado) que a branch do Bruno não tem. A IESI-60 foi feita sobre a develop atual e não depende de nada disso. Quando o banco entrar, a ordem é: banco do José → `refactor/banco-testes-seed` → `fix(database)` do índice. Depois de cada merge, **apagar a branch** (combinado da Sprint 4).
 
-**Atualização E6 (02/12/2026):** o favorito deixou de depender de `usuario`. O aluno é identificado por um UUID anônimo gerado no navegador e enviado no header `X-User-Id`; a tabela `favorito` passou a ter `id_aluno UUID`. A migração `006_migracao_favoritos_uuid.sql` converte bancos antigos e **descarta os favoritos ligados a `id_usuario`**, porque não existe UUID correspondente. Em banco novo, o `001_schema.sql` já cria o formato atual e a `006` é um no-op. Veja [`favoritos-anonimos.md`](../dev_notes/favoritos-anonimos.md).
+**Atualização E6 (02/12/2026):** o favorito deixou de depender de `usuario`. O aluno é identificado por um UUID anônimo gerado no navegador e enviado no header `X-User-Id`; a tabela `favorito` passou a ter `id_aluno UUID`. A migração `006_migracao_favoritos_uuid.sql` converte bancos antigos e **descarta os favoritos ligados a `id_usuario`**, porque não existe UUID correspondente. Em banco novo, o `001_schema.sql` já cria o formato atual e a `006` é um no-op. Veja [`favoritos-anonimos.md`](../../reports/technical/favoritos-anonimos.md).
 
 ## 2. Schema final (`database/001_schema.sql`)
 
@@ -126,5 +128,5 @@ Combinado da Sprint 4: o que não entra agora fica documentado para o time avali
 | P6 | ~~`pydantic` incompatível com `google-genai`~~ | Resolvido: `requirements.txt` usa `pydantic[email]>=2.12.5,<3.0.0` |
 | P7 | Home solicita `getEvents({ pageSize: 100 })` e aceita `{items}` | Catálogos com mais de 100 eventos ainda precisam de paginação/infinite scroll no front (IESI-72) |
 | P8 | ~~`Security.py` e `security.py` coexistem~~ | Resolvido: só existe `backend/app/core/security.py` |
-| P9 | Mascarar também a descrição publicada do evento (LGPD) | Decisão L2 em [`lgpd-minimizacao-dados.md`](lgpd-minimizacao-dados.md) |
+| P9 | Mascarar também a descrição publicada do evento (LGPD) | Decisão L2 em [`lgpd-minimizacao-dados.md`](../../reports/technical/lgpd-minimizacao-dados.md) |
 | P10 | Migração `006` não roda no `run_tests.py` | Ela foi validada manualmente em clone staging-like (schema antigo, backup/restore, duas aplicações, descarte dos favoritos antigos e cascata). Vale adicionar uma etapa automatizada quando o fluxo de migração estabilizar |
