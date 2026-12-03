@@ -83,6 +83,10 @@ Os anúncios de oportunidades acadêmicas ficam espalhados entre e-mails e canai
       <td>Listagem cronológica paginada de eventos ativos e não expirados; busca por título ou descrição; filtro por tipo (<code>Palestra</code>, <code>Workshop</code>, <code>Hackathon</code>, <code>Outro</code>); destaque dos eventos da semana; página de detalhes com link de inscrição e opção de adicionar à agenda.</td>
     </tr>
     <tr>
+      <td><strong>Favoritos anônimos</strong></td>
+      <td>Identificação do aluno por UUID gerado no navegador, sem login; favoritar e desfavoritar eventos de forma idempotente, listar favoritos em ordem cronológica e manter a seleção entre recarregamentos no mesmo navegador.</td>
+    </tr>
+    <tr>
       <td><strong>🛡️ Painel administrativo</strong></td>
       <td>Login de administradores com JWT; listagem com eventos expirados sinalizados; criação, edição e exclusão de eventos; painel de status e alertas da extração. A extração e a limpeza também podem ser disparadas manualmente pela API.</td>
     </tr>
@@ -112,8 +116,9 @@ Os anúncios de oportunidades acadêmicas ficam espalhados entre e-mails e canai
 | **Inteligência artificial** | OpenRouter (API compatível com OpenAI) | Fallback de extração quando o parser não interpreta a mensagem |
 | **Agendamento** | APScheduler | Extração periódica e limpeza de eventos expirados |
 | **Autenticação** | JWT (python-jose), Passlib, bcrypt | Login de administradores e proteção das rotas restritas |
+| **Identificação anônima** | UUID no `localStorage`, header `X-User-Id` | Favoritos sem login de aluno |
 | **Infraestrutura** | Docker, Nginx | Imagens do backend e do frontend |
-| **Qualidade** | Pytest, HTTPX, pytest-mock, ESLint, Node Test Runner | Testes automatizados e análise estática |
+| **Qualidade** | Pytest, HTTPX, pytest-mock, ESLint, Vitest, Testing Library e Node Test Runner | Testes automatizados e análise estática |
 
 ## Arquitetura
 
@@ -249,6 +254,7 @@ flowchart TB
     U["USUARIO"]:::entidade
     E["EVENTO"]:::entidade
     X["EXTRACAO"]:::entidade
+    A["ALUNO ANÔNIMO"]:::entidade
 
     CAD{"CADASTRA"}:::relacao
     FAV{"FAVORITA"}:::relacao
@@ -257,6 +263,8 @@ flowchart TB
     U_ID(["id_usuario · PK"]):::atributo
     U_EMAIL(["email · UNIQUE"]):::atributo
     U_ADMIN(["is_admin"]):::atributo
+
+    A_ID(["id_aluno · UUID"]):::atributo
 
     E_ID(["id_event · PK"]):::atributo
     E_ADMIN(["admin_id · FK opcional"]):::atributo
@@ -272,6 +280,8 @@ flowchart TB
     U --- U_EMAIL
     U --- U_ADMIN
 
+    A --- A_ID
+
     E --- E_ID
     E --- E_ADMIN
     E --- E_TITLE
@@ -285,7 +295,7 @@ flowchart TB
     U ---|"0..N"| CAD
     CAD ---|"0..1"| E
 
-    U ---|"N"| FAV
+    A ---|"N"| FAV
     FAV ---|"M"| E
 
     E ---|"0..N"| VINC
@@ -297,7 +307,7 @@ flowchart TB
 ```
 
 - **USUARIO — CADASTRA — EVENTO:** um usuário pode cadastrar zero ou muitos eventos; cada evento tem zero ou um usuário responsável (`events.admin_id` é opcional).
-- **USUARIO — FAVORITA — EVENTO:** relacionamento muitos-para-muitos, implementado pela tabela associativa `favorito`.
+- **ALUNO ANÔNIMO — FAVORITA — EVENTO:** relacionamento muitos-para-muitos, implementado pela tabela associativa `favorito`. O aluno é identificado por um UUID anônimo mantido no navegador, sem FK para `usuario`.
 - **EVENTO — VINCULA — EXTRACAO:** um evento pode ser referenciado por zero ou muitos registros de extração; cada registro aponta para zero ou um evento (`extracao.event_id` é opcional). `EXTRACAO` é o histórico de processamento das mensagens, não uma entidade de e-mail.
 
 ### Modelo relacional
@@ -349,13 +359,12 @@ erDiagram
     }
 
     favorito {
-        INTEGER id_usuario PK, FK
+        UUID id_aluno PK
         INTEGER id_events PK, FK
     }
 
     usuario o|--o{ events : "admin_id"
     events o|--o{ extracao : "event_id"
-    usuario ||--o{ favorito : "id_usuario"
     events ||--o{ favorito : "id_events"
 ```
 
@@ -370,7 +379,7 @@ erDiagram
 | Período do evento | Data e hora de término informadas em conjunto e nunca anteriores ao início. |
 | Responsável pelo evento | `events.admin_id` usa `ON DELETE SET NULL`. |
 | Histórico de extração | `gmail_message_id` único; `event_id` usa `ON DELETE SET NULL` e só é preenchido em `processado` e `processado_ia`. |
-| Favoritos | Chave primária composta e exclusão em cascata para usuário e evento. |
+| Favoritos | Chave primária composta por `id_aluno` (UUID anônimo) e `id_events`; FK apenas para o evento, com exclusão em cascata, e índice por aluno. |
 | Consultas | Índice parcial por data, hora e id para eventos ativos; índices por tipo e por título. |
 
 > [!NOTE]
@@ -400,6 +409,23 @@ flowchart LR
     class A start;
     class B,C,D,E,F,G,H action;
     class I,J terminal;
+```
+
+### Visitante: guardar favoritos
+
+```mermaid
+flowchart LR
+    A([Abrir um evento]) --> B[Favoritar]
+    B --> C[UUID anônimo salvo no navegador]
+    C --> D[Consultar lista de favoritos]
+    D --> E[Remover favorito]
+
+    classDef start fill:#E8F3FF,stroke:#2673B8,color:#15324B;
+    classDef action fill:#EAF7F2,stroke:#168567,color:#123D32;
+    classDef terminal fill:#FFF4DF,stroke:#C78313,color:#553A0A;
+    class A start;
+    class B,C,D action;
+    class E terminal;
 ```
 
 ### Curador: gerenciar a plataforma
@@ -454,7 +480,7 @@ Com o backend em execução, a documentação interativa fica em `http://localho
 **Paginação.** `GET /events` aceita `page` (padrão `1`) e `page_size` (padrão `20`, máximo `100`) e responde com `items`, `page` e `total_pages`. A ordenação por data, hora e identificador mantém a ordem estável entre páginas. Contrato completo em [`docs/reports/technical/paginacao-eventos.md`](docs/reports/technical/paginacao-eventos.md).
 
 > [!WARNING]
-> Os endpoints de favoritos identificam o usuário pelo cabeçalho `X-User-Id`, sem autenticação equivalente ao JWT administrativo, e o frontend ainda não oferece uma jornada completa de favoritos. Trate o recurso como em evolução, não como autenticação de usuário final pronta para produção.
+> Os endpoints de favoritos identificam o aluno pelo header `X-User-Id`, um UUID anônimo gerado e mantido no `localStorage` do navegador. Isso não é autenticação: qualquer cliente pode escolher um UUID e os favoritos não sincronizam entre navegadores ou dispositivos. Use o recurso apenas para favoritos públicos, sem dados sensíveis.
 
 ## Início rápido
 
@@ -493,6 +519,16 @@ Aplique o schema a partir da raiz do projeto:
 psql -h localhost -U postgres -d cin_event_hub \
   -v ON_ERROR_STOP=1 -f database/001_schema.sql
 ```
+
+Em um banco criado antes do E6, faça backup e aplique a migração de favoritos:
+
+```bash
+pg_dump "$DATABASE_URL" --format=custom --file=backup-antes-006.dump
+psql -h localhost -U postgres -d cin_event_hub \
+  -v ON_ERROR_STOP=1 -f database/006_migracao_favoritos_uuid.sql
+```
+
+A `006` recria `favorito` com `id_aluno UUID` e **descarta os favoritos antigos ligados a usuários cadastrados**, pois não existe UUID correspondente. Em banco novo, o `001_schema.sql` já cria o formato atual e a migração não altera nada.
 
 Opcionalmente, carregue os eventos de demonstração:
 
@@ -612,8 +648,11 @@ npm run build
 | Pytest | Serviços, repositórios, rotas, autenticação, parser, IA, validação, duplicatas, limpeza e minimização de dados. |
 | Testes SQL | Schema, restrições, índices e seeds. |
 | Node Test Runner | Serviços utilitários do frontend. |
+| Vitest + Testing Library | Componentes, contextos e jornadas do frontend. |
 | ESLint | Análise estática do código JavaScript/React. |
 | Vite Build | Build de produção do frontend. |
+
+Validação de referência do E6: 22 testes de frontend (10 Node + 12 Vitest/RTL), 333 testes de backend e 106 verificações de schema/seeds; lint, build e `npm audit --audit-level=high` sem falhas.
 
 ## Estrutura do repositório
 
@@ -633,6 +672,7 @@ cin-event-hub/
 ├── database/
 │   ├── 001_schema.sql           # Schema relacional
 │   ├── 002…005_seed_*.sql       # Dados de demonstração
+│   ├── 006_migracao_favoritos_uuid.sql  # Migração dos favoritos do E6
 │   ├── tests/                   # Testes de schema e seeds
 │   └── run_tests.py             # Executor da suíte SQL
 ├── docs/                        # Documentação do projeto (veja o índice em docs/README.md)
@@ -670,6 +710,7 @@ O índice completo está em [`docs/README.md`](docs/README.md). Os principais do
 | [Refatoração do banco](docs/architecture/database/refatoracao-banco.md) | Decisões do schema, trade-offs e seeds. |
 | [Minimização de dados (LGPD)](docs/reports/technical/lgpd-minimizacao-dados.md) | Dados persistidos a partir dos e-mails e limites da minimização. |
 | [Paginação de eventos](docs/reports/technical/paginacao-eventos.md) | Contrato de `GET /events`. |
+| [Favoritos anônimos](docs/reports/technical/favoritos-anonimos.md) | Decisão, contrato, migração e validação dos favoritos por UUID. |
 | [Relatórios de testes](docs/reports/testing/README.md) | Roteiro, registros e relatórios de execução. |
 | [Guia para contribuidores](docs/guides/contribuidores-docker.pdf) | Ambiente de desenvolvimento e comandos essenciais. |
 | [Integração com o OpenRouter](docs/guides/integracao-openrouter-execucao-local.pdf) | Configuração da IA e execução local. |
@@ -677,20 +718,20 @@ O índice completo está em [`docs/README.md`](docs/README.md). Os principais do
 
 ## Equipe e contribuições
 
-Os papéis foram informados pela equipe; as contribuições foram resumidas a partir do histórico de Pull Requests e não medem produtividade individual.
+Os papéis seguem a divisão oficial registrada nos documentos de entrega; as contribuições foram resumidas a partir do histórico de Pull Requests e não medem produtividade individual.
 
 | Integrante | Papel no projeto | Principais contribuições |
 |---|---|---|
-| **Bruno Silva** · [@SilvaaBruno](https://github.com/SilvaaBruno) | **Scrum Master · Gerente de Projeto · Desenvolvedor Full Stack · Engenheiro de Dados · Documentação Técnica** | Organização e acompanhamento do trabalho; documentação do projeto (relatórios, apresentações, guias técnicos e README); telas iniciais de login e criação de eventos; testes do frontend; schema e seeds SQL; migração do backend para PostgreSQL; paginação da API; minimização de dados pessoais nos logs. PRs: [#2](https://github.com/lacavaalex/cin-event-hub/pull/2), [#3](https://github.com/lacavaalex/cin-event-hub/pull/3), [#9](https://github.com/lacavaalex/cin-event-hub/pull/9), [#10](https://github.com/lacavaalex/cin-event-hub/pull/10), [#17](https://github.com/lacavaalex/cin-event-hub/pull/17), [#18](https://github.com/lacavaalex/cin-event-hub/pull/18), [#19](https://github.com/lacavaalex/cin-event-hub/pull/19), [#20](https://github.com/lacavaalex/cin-event-hub/pull/20), [#21](https://github.com/lacavaalex/cin-event-hub/pull/21). |
-| **Alex Lacava** · [@lacavaalex](https://github.com/lacavaalex) | Backend · Integrações · IA | Motor de extração via Gmail, parser heurístico, fallback de IA via OpenRouter, validação autônoma, detecção de lembretes duplicados, prompt de extração e melhorias da experiência pública. PRs: [#11](https://github.com/lacavaalex/cin-event-hub/pull/11), [#13](https://github.com/lacavaalex/cin-event-hub/pull/13), [#15](https://github.com/lacavaalex/cin-event-hub/pull/15), [#27](https://github.com/lacavaalex/cin-event-hub/pull/27), [#28](https://github.com/lacavaalex/cin-event-hub/pull/28). |
-| **Albert Santana** · [@albertsantanadev](https://github.com/albertsantanadev) | Full Stack · DevOps | Edição e exclusão de eventos, favoritos, conteinerização e deploy, identidade inicial da aplicação. PRs: [#7](https://github.com/lacavaalex/cin-event-hub/pull/7), [#8](https://github.com/lacavaalex/cin-event-hub/pull/8), [#30](https://github.com/lacavaalex/cin-event-hub/pull/30). |
-| **Wallyson Rodrigues** · [@ExeWall](https://github.com/ExeWall) | Backend · Segurança · Qualidade | Autenticação JWT e criação de eventos; expiração e limpeza agendada; refatoração da entidade usuário conforme o EER; roteiro de testes; padronização do fuso de Recife. PRs: [#4](https://github.com/lacavaalex/cin-event-hub/pull/4), [#16](https://github.com/lacavaalex/cin-event-hub/pull/16), [#23](https://github.com/lacavaalex/cin-event-hub/pull/23), [#29](https://github.com/lacavaalex/cin-event-hub/pull/29), [#31](https://github.com/lacavaalex/cin-event-hub/pull/31). |
-| **Erlon Matheus** · [@emfs2-byte](https://github.com/emfs2-byte) | Frontend · UX · Identidade visual | Logout, listagem e detalhes de eventos, busca e paginação, filtros, integração com agenda, painel de status da extração, temas claro e escuro, revisão da identidade visual. PRs: [#6](https://github.com/lacavaalex/cin-event-hub/pull/6), [#12](https://github.com/lacavaalex/cin-event-hub/pull/12), [#14](https://github.com/lacavaalex/cin-event-hub/pull/14), [#22](https://github.com/lacavaalex/cin-event-hub/pull/22), [#32](https://github.com/lacavaalex/cin-event-hub/pull/32). |
-| **José Romildo** · [@joseromildo0](https://github.com/joseromildo0) | Banco de Dados · Modelagem Relacional | Modelagem do banco, schema relacional, seeds e integração entre schema e models do backend. PR: [#25](https://github.com/lacavaalex/cin-event-hub/pull/25). |
+| **Bruno Silva** · [@SilvaaBruno](https://github.com/SilvaaBruno) | **Scrum Master · Desenvolvedor Back-End · Engenheiro de Dados** | Organização e acompanhamento do trabalho; documentação do projeto (relatórios, apresentações, guias técnicos e README); telas iniciais de login e criação de eventos; testes do frontend; schema e seeds SQL; migração do backend para PostgreSQL; paginação da API; minimização de dados pessoais nos logs. PRs: [#2](https://github.com/lacavaalex/cin-event-hub/pull/2), [#3](https://github.com/lacavaalex/cin-event-hub/pull/3), [#9](https://github.com/lacavaalex/cin-event-hub/pull/9), [#10](https://github.com/lacavaalex/cin-event-hub/pull/10), [#17](https://github.com/lacavaalex/cin-event-hub/pull/17), [#18](https://github.com/lacavaalex/cin-event-hub/pull/18), [#19](https://github.com/lacavaalex/cin-event-hub/pull/19), [#20](https://github.com/lacavaalex/cin-event-hub/pull/20), [#21](https://github.com/lacavaalex/cin-event-hub/pull/21). |
+| **Alex Lacava** · [@lacavaalex](https://github.com/lacavaalex) | **Product Owner · Desenvolvedor Back-End · Integração de IA** | Motor de extração via Gmail, parser heurístico, fallback de IA via OpenRouter, validação autônoma, detecção de lembretes duplicados, prompt de extração e melhorias da experiência pública. PRs: [#11](https://github.com/lacavaalex/cin-event-hub/pull/11), [#13](https://github.com/lacavaalex/cin-event-hub/pull/13), [#15](https://github.com/lacavaalex/cin-event-hub/pull/15), [#27](https://github.com/lacavaalex/cin-event-hub/pull/27), [#28](https://github.com/lacavaalex/cin-event-hub/pull/28). |
+| **Albert Santana** · [@albertsantanadev](https://github.com/albertsantanadev) | **Desenvolvedor Full-Stack** | Edição e exclusão de eventos, favoritos, conteinerização e deploy, identidade inicial da aplicação. PRs: [#7](https://github.com/lacavaalex/cin-event-hub/pull/7), [#8](https://github.com/lacavaalex/cin-event-hub/pull/8), [#30](https://github.com/lacavaalex/cin-event-hub/pull/30). |
+| **Wallyson Rodrigues** · [@ExeWall](https://github.com/ExeWall) | **Tech Lead · Desenvolvedor Back-End** | Autenticação JWT e criação de eventos; expiração e limpeza agendada; refatoração da entidade usuário conforme o EER; roteiro de testes; padronização do fuso de Recife. PRs: [#4](https://github.com/lacavaalex/cin-event-hub/pull/4), [#16](https://github.com/lacavaalex/cin-event-hub/pull/16), [#23](https://github.com/lacavaalex/cin-event-hub/pull/23), [#29](https://github.com/lacavaalex/cin-event-hub/pull/29), [#31](https://github.com/lacavaalex/cin-event-hub/pull/31). |
+| **Erlon Matheus** · [@emfs2-byte](https://github.com/emfs2-byte) | **Desenvolvedor Front-End** | Logout, listagem e detalhes de eventos, busca e paginação, filtros, integração com agenda, painel de status da extração, temas claro e escuro, revisão da identidade visual. PRs: [#6](https://github.com/lacavaalex/cin-event-hub/pull/6), [#12](https://github.com/lacavaalex/cin-event-hub/pull/12), [#14](https://github.com/lacavaalex/cin-event-hub/pull/14), [#22](https://github.com/lacavaalex/cin-event-hub/pull/22), [#32](https://github.com/lacavaalex/cin-event-hub/pull/32). |
+| **José Romildo** · [@joseromildo0](https://github.com/joseromildo0) | **Engenheiro de Dados** | Modelagem do banco, schema relacional, seeds e integração entre schema e models do backend. PR: [#25](https://github.com/lacavaalex/cin-event-hub/pull/25). |
 
 ## Limitações conhecidas
 
-- **Favoritos:** identificados apenas por `X-User-Id`, sem autenticação de usuário final, e ainda sem jornada completa no frontend (veja o aviso na seção [API](#api)).
+- **Favoritos:** identidade anônima por UUID no `localStorage`, sem login, sincronização entre dispositivos ou recuperação após limpar o navegador. O header `X-User-Id` não é autenticação e não deve proteger dados privados (veja o aviso na seção [API](#api)).
 - **Docker Compose:** o `docker-compose.yml` ainda não aplica o `001_schema.sql` nem repassa as variáveis de administrador e de OAuth do Gmail usadas pelo backend, e o `HEALTHCHECK` do backend consulta `/health`, rota que não existe (a verificação é `GET /`). A execução documentada é a local.
 - **Tipos de evento:** o banco aceita `Palestra`, `Workshop`, `Hackathon` e `Outro`; o frontend ainda lista também um filtro "Minicurso", sem correspondência no schema.
 - **Produção:** antes de uma implantação pública, restringir o CORS (hoje aberto a qualquer origem), revisar a gestão de segredos e as credenciais OAuth, definir a política de autenticação de usuários finais e adicionar observabilidade.

@@ -1,6 +1,7 @@
 const MONTHS = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 const KNOWN_TYPES = ['palestra', 'workshop', 'hackathon', 'minicurso'];
 import { Link } from 'react-router-dom';
+import FavoriteButton from './events/FavoriteButton';
 
 
 function typeSlug(type) {
@@ -13,6 +14,9 @@ export default function EventCard({ event, index = 0 }) {
 
   return (
     <article className={`event-card type-${typeSlug(event.event_type ?? event.type)}`} style={{ '--i': index }}>
+      <div className="event-card-favorite">
+        <FavoriteButton eventId={event.id} event={event} />
+      </div>
       <time className="event-date" dateTime={event.date}>
         <span className="event-day">{day}</span>
         <span className="event-month">{MONTHS[Number(month) - 1]}</span>

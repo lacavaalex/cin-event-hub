@@ -103,13 +103,14 @@ COMMENT ON COLUMN extracao.status IS
 	'ignorado_duplicata (= "Ignorado - Duplicata/Lembrete", US 4.5), erro';
 
 CREATE TABLE favorito (
-	id_usuario	  	INTEGER		NOT NULL,
+	id_aluno		UUID		NOT NULL,
 	id_events      	INTEGER		NOT NULL,
 
-	CONSTRAINT pk_favorito PRIMARY KEY (id_usuario, id_events),
-	CONSTRAINT fk_favorito_usuario FOREIGN KEY (id_usuario) REFERENCES usuario(id_usuario) ON DELETE CASCADE,
+	CONSTRAINT pk_favorito PRIMARY KEY (id_aluno, id_events),
 	CONSTRAINT fk_favorito_evento FOREIGN KEY (id_events) REFERENCES events(id_event) ON DELETE CASCADE
 );
+
+CREATE INDEX ix_favorito_aluno ON favorito (id_aluno);
 
 -- Índices de events. Os nomes ficam iguais aos do Index() em backend/app/models/event.py.
 -- Listagem pública (US 3.1): WHERE status = 'active' ORDER BY data, hora, id + LIMIT/OFFSET.

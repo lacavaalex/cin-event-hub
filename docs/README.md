@@ -87,6 +87,7 @@ Os diagramas das entregas e os modelos do banco retratam o projeto na época em 
 | [`deliveries/IESI_Entrega_1.pdf`](reports/deliveries/IESI_Entrega_1.pdf) a [`IESI_Entrega_4.pdf`](reports/deliveries/IESI_Entrega_4.pdf) | Problema e diagnóstico, modelagem de processos, proposta de arquitetura, implementação inicial e gerenciamento do projeto |
 | [`technical/lgpd-minimizacao-dados.md`](reports/technical/lgpd-minimizacao-dados.md) | Minimização de dados pessoais na extração de e-mails |
 | [`technical/paginacao-eventos.md`](reports/technical/paginacao-eventos.md) | Contrato e implementação da paginação de `GET /events` |
+| [`technical/favoritos-anonimos.md`](reports/technical/favoritos-anonimos.md) | Favoritos anônimos por UUID: decisão, contrato, migração e validação |
 | [`individual/relatorio-individual_erlon-matheus_frontend.pdf`](reports/individual/relatorio-individual_erlon-matheus_frontend.pdf) | Relatório individual de contribuições (front-end), Sprints 1 a 3 |
 | [`testing/`](reports/testing/README.md) | Roteiro de testes, registro de execução, relatório de jornadas e auditoria E2E, em ordem cronológica (a estratégia de testes está em [`testing/strategy.md`](testing/strategy.md)) |
 

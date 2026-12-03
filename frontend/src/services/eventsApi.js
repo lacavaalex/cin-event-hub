@@ -1,3 +1,5 @@
+import { getAnonymousUserId } from "./anonymousUser";
+
 const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
 
 export class ApiError extends Error {
@@ -56,23 +58,25 @@ export function toFieldErrors(detail) {
   return Object.fromEntries(detail.map((e) => [e.loc.at(-1), e.msg]));
 }
 
-const FAVORITES_HEADERS = { "X-User-Id": "1" };
+function favoritesHeaders() {
+  return { "X-User-Id": getAnonymousUserId() };
+}
 
 export const getFavorites = (signal) =>
   request("/events/favorites", {
     signal,
-    headers: FAVORITES_HEADERS,
+    headers: favoritesHeaders(),
   });
 
 export const favoriteEvent = (id) =>
   request(`/events/${id}/favorite`, {
     method: "POST",
-    headers: FAVORITES_HEADERS,
+    headers: favoritesHeaders(),
   });
 
 export const unfavoriteEvent = (id) =>
   request(`/events/${id}/favorite`, {
     method: "DELETE",
-    headers: FAVORITES_HEADERS,
+    headers: favoritesHeaders(),
   });
 

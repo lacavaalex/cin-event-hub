@@ -32,6 +32,8 @@ psql -h localhost -U postgres -d cin_event_hub \
   -v ON_ERROR_STOP=1 -f database/001_schema.sql
 ```
 
+Em um banco criado antes do E6, faça backup e aplique `database/006_migracao_favoritos_uuid.sql`. A migração descarta os favoritos antigos ligados a usuários cadastrados e não altera bancos novos, pois o schema atual já usa `favorito(id_aluno UUID, id_events)`.
+
 Opcionalmente, carregue os dados de demonstração:
 
 ```bash

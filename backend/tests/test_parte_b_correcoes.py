@@ -3,7 +3,7 @@
 Cobre os defeitos levantados na auditoria do roteiro oficial:
 - DEF-001 (BE-024): registration_link > 500 chars → 422 (POST e PUT)
 - DEF-002 (BE-054): event_id fora do range int4 (2147483648) → 404 sem 500
-- DEF-003 (BE-077): X-User-Id fora do range int4 (99999999999) → 404/200 sem 500
+- DEF-003 (BE-077): X-User-Id inválido (não UUID) → 422 sem 500
 - DEF-004 (BE-161): GET /extraction/alerts?limit=-1 / 0 / 1000 → 422 sem 500
 - DEF-005 (BE-120): e-mail com data no passado via parser é descartado (extracao_incompleta)
 - DEF-006 (BE-089/090): prefixo "Divulgação:", título > 200 truncado, link entre parênteses e link > 500 descartado
@@ -123,11 +123,11 @@ def test_event_id_fora_do_int4_nao_gera_500(client, admin_headers, bad_id):
     assert client.delete(f"/events/{bad_id}", headers=admin_headers).status_code == 404
 
 
-@pytest.mark.parametrize("bad_uid", ["0", "-1", "99999999999"])
-def test_x_user_id_fora_do_int4_nao_gera_500(client, criar_eventos, bad_uid):
+@pytest.mark.parametrize("bad_uid", ["0", "-1", "99999999999", "nao-e-uuid"])
+def test_x_user_id_invalido_nao_gera_500(client, criar_eventos, bad_uid):
     evento = criar_eventos(1)[0]
-    assert client.post(f"/events/{evento.id}/favorite", headers={"X-User-Id": bad_uid}).status_code == 404
-    assert client.delete(f"/events/{evento.id}/favorite", headers={"X-User-Id": bad_uid}).status_code == 200
+    assert client.post(f"/events/{evento.id}/favorite", headers={"X-User-Id": bad_uid}).status_code == 422
+    assert client.delete(f"/events/{evento.id}/favorite", headers={"X-User-Id": bad_uid}).status_code == 422
 
 
 # ---------- DEF-004 (BE-161): limit inválido em /extraction/alerts ----------
@@ -216,14 +216,8 @@ def test_falha_de_persistencia_faz_rollback_e_processa_proximo_email(db_session,
 # ---------- DEF-009 (BE-075, US 6.2): GET /events/favorites ----------
 
 def test_listar_favoritos_ordem_cronologica_filtra_inativos_e_expirados(client, db_session):
-    aluno_a = user_repository.create(
-        db_session, name="Aluno A", email="a@cin.ufpe.br",
-        hashed_password=hash_password("123"), profile_name="alunoa", is_admin=False,
-    )
-    aluno_b = user_repository.create(
-        db_session, name="Aluno B", email="b@cin.ufpe.br",
-        hashed_password=hash_password("123"), profile_name="alunob", is_admin=False,
-    )
+    aluno_a = "11111111-1111-4111-8111-111111111111"
+    aluno_b = "22222222-2222-4222-8222-222222222222"
     hoje = dt.datetime.now(LOCAL_TZ).date()
     ontem = hoje - dt.timedelta(days=1)
     d2 = hoje + dt.timedelta(days=2)
@@ -248,19 +242,20 @@ def test_listar_favoritos_ordem_cronologica_filtra_inativos_e_expirados(client, 
 
     # Aluno A favorita 5 (incluindo inativo e expirado); Aluno B favorita 1
     for ev in evs[:5]:
-        assert client.post(f"/events/{ev.id}/favorite", headers={"X-User-Id": str(aluno_a.id)}).status_code == 200
-    assert client.post(f"/events/{evs[5].id}/favorite", headers={"X-User-Id": str(aluno_b.id)}).status_code == 200
+        assert client.post(f"/events/{ev.id}/favorite", headers={"X-User-Id": aluno_a}).status_code == 200
+    assert client.post(f"/events/{evs[5].id}/favorite", headers={"X-User-Id": aluno_b}).status_code == 200
 
-    r_a = client.get("/events/favorites", headers={"X-User-Id": str(aluno_a.id)})
+    r_a = client.get("/events/favorites", headers={"X-User-Id": aluno_a})
     assert r_a.status_code == 200
     assert [e["title"] for e in r_a.json()] == ["Manha D2", "Tarde D2", "Futuro D5"]
 
-    r_b = client.get("/events/favorites", headers={"X-User-Id": str(aluno_b.id)})
+    r_b = client.get("/events/favorites", headers={"X-User-Id": aluno_b})
     assert [e["title"] for e in r_b.json()] == ["So do B"]
 
-    # Usuário sem favoritos e ID acima de int4 → lista vazia sem 500; sem header → 422
-    assert client.get("/events/favorites", headers={"X-User-Id": "999999"}).json() == []
-    assert client.get("/events/favorites", headers={"X-User-Id": "99999999999"}).json() == []
+    # Aluno sem favoritos → lista vazia; header inválido/ausente → 422
+    sem_favoritos = "99999999-9999-4999-8999-999999999999"
+    assert client.get("/events/favorites", headers={"X-User-Id": sem_favoritos}).json() == []
+    assert client.get("/events/favorites", headers={"X-User-Id": "999999"}).status_code == 422
     assert client.get("/events/favorites").status_code == 422
 
 

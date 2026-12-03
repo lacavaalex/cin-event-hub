@@ -1,4 +1,5 @@
 import datetime as dt
+import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -48,36 +49,36 @@ def delete(db: Session, event: Event) -> None:
     db.commit()
 
 
-def get_favorite(db: Session, user_id: int, event_id: int) -> Favorite | None:
-    """Busca o favorito de um usuário para um evento, se existir."""
-    if not (_is_valid_pg_id(user_id) and _is_valid_pg_id(event_id)):
+def get_favorite(
+    db: Session, anonymous_id: uuid.UUID, event_id: int
+) -> Favorite | None:
+    """Busca o favorito de um aluno anônimo para um evento, se existir."""
+    if not _is_valid_pg_id(event_id):
         return None
     stmt = select(Favorite).where(
-        Favorite.user_id == user_id, Favorite.event_id == event_id
+        Favorite.anonymous_id == anonymous_id, Favorite.event_id == event_id
     )
     return db.scalars(stmt).one_or_none()
 
 
-def list_favorites_by_user(db: Session, user_id: int) -> list[Favorite]:
-    """Lista os favoritos de um usuário."""
-    if not _is_valid_pg_id(user_id):
-        return []
-    stmt = select(Favorite).where(Favorite.user_id == user_id)
+def list_favorites_by_anonymous(
+    db: Session, anonymous_id: uuid.UUID
+) -> list[Favorite]:
+    """Lista os favoritos de um aluno anônimo."""
+    stmt = select(Favorite).where(Favorite.anonymous_id == anonymous_id)
     return list(db.scalars(stmt).all())
 
 
-def list_favorite_events_by_user(
+def list_favorite_events_by_anonymous(
     db: Session,
-    user_id: int,
+    anonymous_id: uuid.UUID,
     min_date: dt.date | None = None,
 ) -> list[Event]:
-    """Lista os eventos ativos favoritados pelo usuário em ordem cronológica (US 6.2)."""
-    if not _is_valid_pg_id(user_id):
-        return []
+    """Lista os eventos ativos favoritados pelo aluno em ordem cronológica (US 6.2)."""
     stmt = (
         select(Event)
         .join(Favorite, Favorite.event_id == Event.id)
-        .where(Favorite.user_id == user_id, Event.status == "active")
+        .where(Favorite.anonymous_id == anonymous_id, Event.status == "active")
     )
     if min_date is not None:
         stmt = stmt.where(func.coalesce(Event.end_date, Event.date) >= min_date)
@@ -85,9 +86,11 @@ def list_favorite_events_by_user(
     return list(db.scalars(stmt).all())
 
 
-def create_favorite(db: Session, user_id: int, event_id: int) -> Favorite:
-    """Cria o favorito de um usuário para um evento."""
-    favorite = Favorite(user_id=user_id, event_id=event_id)
+def create_favorite(
+    db: Session, anonymous_id: uuid.UUID, event_id: int
+) -> Favorite:
+    """Cria o favorito de um aluno anônimo para um evento."""
+    favorite = Favorite(anonymous_id=anonymous_id, event_id=event_id)
     db.add(favorite)
     db.commit()
     db.refresh(favorite)

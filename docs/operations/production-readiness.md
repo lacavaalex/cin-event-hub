@@ -11,7 +11,7 @@ O projeto já possui separação frontend/API, autenticação administrativa JWT
 | Prioridade | Item | Estado observado | Ação necessária |
 |---|---|---|---|
 | Crítica | CORS | `main.py` usa `allow_origins=["*"]` e permite credenciais. | Ler uma lista de origens permitidas da configuração e restringi-la aos domínios reais do frontend. |
-| Crítica | Identidade de alunos/favoritos | Rotas de favoritos recebem `X-User-Id`; o frontend atual envia um identificador estático no cliente HTTP. | Implementar autenticação/identidade de aluno no servidor e derivar o ID do token/sessão, nunca de um cabeçalho arbitrário do cliente. |
+| Crítica | Identidade de alunos/favoritos | Rotas de favoritos recebem `X-User-Id`; o frontend envia um UUID anônimo gerado e mantido no `localStorage`. | O cabeçalho não é autenticação. Manter o recurso restrito a favoritos públicos ou implementar autenticação/identidade de aluno no servidor antes de proteger dados privados. |
 | Crítica | Envio de conteúdo ao LLM | O fallback constrói o prompt com assunto e corpo do e-mail integral. A minimização atual ocorre ao persistir logs. | Avaliar base legal, autorização institucional, termos de tratamento e retenção do provedor; considerar sanitização/minimização antes do envio. |
 | Alta | Healthcheck do backend | O Dockerfile consulta `/health`, mas `main.py` expõe `GET /` como health check. | Alinhar o healthcheck com uma rota real ou criar a rota `/health`; validar o estado do container. |
 | Alta | Variáveis do Docker Compose | O Compose injeta variáveis de Gmail e CORS diferentes das que o código atual lê. | Alinhar Compose, `.env.example`, `config.py` e GmailClient; testar build e execução com ambiente limpo. |
@@ -42,7 +42,7 @@ O projeto já possui separação frontend/API, autenticação administrativa JWT
 - `database/001_schema.sql` define as quatro tabelas atuais e as constraints centrais.
 - A rotina de limpeza remove fisicamente eventos cuja data limite (data de término, se existir; caso contrário, data de início) é anterior à data local de referência.
 - Os logs de extração sobrevivem à exclusão do evento com `event_id = NULL`; isso preserva rastreabilidade, mas não recupera o evento excluído.
-- Favoritos são removidos em cascata quando usuário ou evento é excluído.
+- Favoritos são removidos em cascata quando o evento é excluído; `id_aluno` é um UUID anônimo sem FK para `usuario`.
 - Backups precisam considerar o caráter destrutivo da limpeza automática.
 
 ## 5. Infraestrutura e execução

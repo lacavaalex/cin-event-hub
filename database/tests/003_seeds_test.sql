@@ -72,17 +72,19 @@ SELECT pg_temp.verificar('datas de criação das extrações nunca estão no fut
 -- ---------------------------------------------------------------------
 -- favorito
 -- ---------------------------------------------------------------------
-SELECT pg_temp.verificar('8 favoritos, todos de usuários e eventos que existem',
+SELECT pg_temp.verificar('8 favoritos anônimos, todos de eventos que existem',
     (SELECT count(*) FROM favorito) = 8
     AND (SELECT count(*) FROM favorito f
-         JOIN usuario u ON u.id_usuario = f.id_usuario
          JOIN events e ON e.id_event = f.id_events) = 8);
-SELECT pg_temp.verificar('Marina tem 3 favoritos, Pedro e Júlia 2, Ana 1 e Carlos nenhum',
-    (SELECT count(*) FROM favorito f JOIN usuario u USING (id_usuario) WHERE u.email = 'marina.souza@example.com') = 3
-    AND (SELECT count(*) FROM favorito f JOIN usuario u USING (id_usuario) WHERE u.email = 'pedro.costa@example.com') = 2
-    AND (SELECT count(*) FROM favorito f JOIN usuario u USING (id_usuario) WHERE u.email = 'julia.fernandes@example.com') = 2
-    AND (SELECT count(*) FROM favorito f JOIN usuario u USING (id_usuario) WHERE u.email = 'ana.lima@example.com') = 1
-    AND (SELECT count(*) FROM favorito f JOIN usuario u USING (id_usuario) WHERE u.email = 'carlos.silva@example.com') = 0);
-SELECT pg_temp.verificar('um evento favoritado por 2 usuários e favoritos em eventos de e-mail',
+SELECT pg_temp.verificar('um aluno tem 3 favoritos, dois têm 2 e um tem 1',
+    (SELECT count(*) FROM favorito
+     WHERE id_aluno = '11111111-1111-4111-8111-111111111111') = 3
+    AND (SELECT count(*) FROM favorito
+         WHERE id_aluno = '22222222-2222-4222-8222-222222222222') = 2
+    AND (SELECT count(*) FROM favorito
+         WHERE id_aluno = '33333333-3333-4333-8333-333333333333') = 2
+    AND (SELECT count(*) FROM favorito
+         WHERE id_aluno = '44444444-4444-4444-8444-444444444444') = 1);
+SELECT pg_temp.verificar('um evento favoritado por 2 alunos e favoritos em eventos de e-mail',
     (SELECT max(c) FROM (SELECT count(*) AS c FROM favorito GROUP BY id_events) d) = 2
     AND (SELECT count(*) FROM favorito f JOIN events e ON e.id_event = f.id_events WHERE e.origin = 'email') = 2);

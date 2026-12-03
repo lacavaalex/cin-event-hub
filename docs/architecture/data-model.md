@@ -1,6 +1,6 @@
 # Modelo de dados atual
 
-**Fonte de verdade:** `database/001_schema.sql` no commit `036c3481d0dba6901c92df50311ac396f4f0682a`.
+**Fonte de verdade:** `database/001_schema.sql` no estado atual do repositório, incluindo a migração de favoritos do E6 (`database/006_migracao_favoritos_uuid.sql`).
 
 O schema atual possui quatro tabelas físicas: `usuario`, `events`, `extracao` e `favorito`. O modelo foi descrito a partir do SQL versionado e dos models SQLAlchemy correspondentes.
 
@@ -70,10 +70,10 @@ A restrição `UNIQUE` sobre `gmail_message_id` sustenta a idempotência por men
 
 | Coluna | Tipo | Restrições |
 |---|---|---|
-| `id_usuario` | INTEGER | PK composta, FK para `usuario.id_usuario`, `ON DELETE CASCADE` |
+| `id_aluno` | UUID | PK composta; identifica o navegador, sem FK para `usuario` |
 | `id_events` | INTEGER | PK composta, FK para `events.id_event`, `ON DELETE CASCADE` |
 
-A chave primária composta (`id_usuario`, `id_events`) impede a repetição do mesmo favorito. A tabela não possui identificador artificial nem timestamp próprio.
+A chave primária composta (`id_aluno`, `id_events`) impede a repetição do mesmo favorito. `id_aluno` é um UUID anônimo gerado no navegador e enviado em `X-User-Id`; a tabela não possui identificador artificial nem timestamp próprio, e há índice por `id_aluno`.
 
 ## 2. Relacionamentos e cardinalidades
 
@@ -81,7 +81,7 @@ A chave primária composta (`id_usuario`, `id_events`) impede a repetição do m
 |---|---|---|---|
 | `usuario` | `events` | Um usuário pode cadastrar zero ou muitos eventos; cada evento pode ter zero ou um administrador associado. | `events.admin_id` → `usuario.id_usuario` |
 | `events` | `extracao` | Um evento pode ser associado a zero ou muitos logs; cada log pode apontar para zero ou um evento. | `extracao.event_id` → `events.id_event` |
-| `usuario` | `events` | Muitos-para-muitos para favoritos. | Tabela associativa `favorito` |
+| `events` | `favorito` | Um evento pode receber zero ou muitos favoritos de navegadores distintos. | Tabela associativa `favorito`, com `id_aluno` UUID sem FK |
 
 O evento pode ter `admin_id` nulo, por exemplo, quando foi originado de e-mail. O registro de extração pode ter `event_id` nulo quando não gerou evento, quando foi descartado ou quando o evento associado foi excluído.
 
@@ -91,7 +91,6 @@ O evento pode ter `admin_id` nulo, por exemplo, quando foi originado de e-mail. 
 erDiagram
     usuario o|--o{ events : cadastra
     events o|--o{ extracao : registra
-    usuario ||--o{ favorito : possui
     events ||--o{ favorito : recebe
 
     usuario {
@@ -116,7 +115,7 @@ erDiagram
         INTEGER event_id FK
     }
     favorito {
-        INTEGER id_usuario PK, FK
+        UUID id_aluno PK
         INTEGER id_events PK, FK
     }
 ```
@@ -128,7 +127,8 @@ O diagrama é uma visão resumida. Os tipos completos, comprimentos e constraint
 - Eventos manuais são associados ao administrador autenticado por `admin_id`.
 - Eventos extraídos podem não ter administrador associado; o vínculo de origem fica representado pelo log em `extracao`.
 - Quando um evento expirado é removido pela rotina de limpeza, os logs de extração são preservados e seu `event_id` fica nulo.
-- A exclusão de usuário ou de evento remove os favoritos relacionados por `ON DELETE CASCADE`.
+- A exclusão de evento remove os favoritos relacionados por `ON DELETE CASCADE`; como `id_aluno` não referencia `usuario`, a exclusão de usuário não afeta favoritos.
+- Favoritos não sincronizam entre navegadores ou dispositivos e são perdidos quando o `localStorage` é limpo.
 - O corpo integral do e-mail não é persistido no log. A implementação guarda o identificador da mensagem, domínio de origem, status, dados extraídos e eventual erro minimizado.
 
 ## 5. Diferenças em relação a modelos anteriores

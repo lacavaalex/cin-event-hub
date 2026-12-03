@@ -32,7 +32,7 @@ Cinco tabelas, com nomes do modelo relacional:
 | `usuario` | `id_usuario`, `nome`, `email`, `senha_hash`, `nome_perfil`, `is_admin`, `dt_cadastro` |
 | `extracao` | `id_extracao`, `message_id`, `thread_id`, `body_hash`, `prompt`, `json_output`, `status`... |
 | `events` | `id_event`, `title`, `description`, `event_type`, `int_event_date`, `int_event_time`, `end_event_date`, `end_event_time`, `event_location`, `registration_link`, `status`, `origin`... |
-| `favorito` | chave primária composta (`id_usuario`, `id_events`) |
+| `favorito` | chave primária composta (`id_aluno` UUID, `id_events`); `id_aluno` é o UUID anônimo do navegador, sem FK para `usuario` |
 | `email_associado` | chave primária composta (`id_extracao`, `id_evento`) |
 
 Os nomes das colunas do banco **não são** os que o backend usa nos atributos
@@ -50,7 +50,7 @@ O código dos repositórios, serviços e rotas **não muda**.
 
 | # | Problema | Onde aparecia | Correção |
 |---|----------|---------------|----------|
-| 1 | O backend **não subia em nenhum banco**: `favorites.user_id` apontava para uma tabela de usuários que não existia nos models. `create_all` levantava `NoReferencedTableError`. Na suíte completa isso quebrava 6 testes de extração. | `app/models/events/models.py` (US 6.1) | Novo `app/models/user.py` mapeando `usuario`; `Favorite` passa a mapear `favorito`. |
+| 1 | O backend **não subia em nenhum banco**: `favorites.user_id` apontava para uma tabela de usuários que não existia nos models. `create_all` levantava `NoReferencedTableError`. Na suíte completa isso quebrava 6 testes de extração. | `app/models/events/models.py` (US 6.1) | Novo `app/models/user.py` mapeando `usuario`; `Favorite` passou a mapear `favorito`. No E6, `Favorite` deixou de referenciar usuário e usa o UUID anônimo `id_aluno`. |
 | 2 | Evento extraído de e-mail **sem link** (o parser devolve `""`) era recusado pelo CHECK `ck_events_registration_link_http`, quebrando a extração (US 4.1) em PostgreSQL. | `database/001_schema.sql` | O CHECK exige link `http(s)` só quando `origin = 'manual'`; para outras origens aceita vazio, mas link preenchido continua precisando ser `http(s)`. |
 | 3 | `psycopg` (driver do PostgreSQL) não estava no `requirements.txt`; `pytest`, `pytest-mock` e `httpx` não estavam em nenhum arquivo, embora os testes dependam deles. | `backend/requirements.txt` | `psycopg[binary]` em `requirements.txt`; novo `requirements-dev.txt`. |
 | 4 | **Apagar evento vindo de e-mail dava erro 500**: `extraction_logs.event_id` apontava para `events` sem regra de exclusão. O SQLite não fiscaliza chaves estrangeiras (por padrão), o PostgreSQL sim. Afetava `DELETE /events/{id}` (US 2.3) e a limpeza de expirados (US 5.1). | `app/models/extraction_log.py` (US 4.1) | `ForeignKey("events.id_event", ondelete="SET NULL")`: o log sobrevive com `event_id` nulo. Em banco que já tem a tabela: `ALTER TABLE extraction_logs DROP CONSTRAINT extraction_logs_event_id_fkey, ADD CONSTRAINT extraction_logs_event_id_fkey FOREIGN KEY (event_id) REFERENCES events(id_event) ON DELETE SET NULL;` ou recrie a tabela. |
@@ -65,7 +65,7 @@ O código dos repositórios, serviços e rotas **não muda**.
 | `backend/app/main.py` | Importa o model `User`; comentários explicando por que `create_all` continua. |
 | `backend/app/models/event.py` | Colunas mapeadas para os nomes do schema (`id_event`, `int_event_date`, `int_event_time`, `event_location`). |
 | `backend/app/models/user.py` | **Novo.** Mapeia `usuario`. |
-| `backend/app/models/events/models.py` | `Favorite` mapeia `favorito` (PK composta, sem `id`/`created_at`). |
+| `backend/app/models/events/models.py` | `Favorite` mapeia `favorito` (PK composta `anonymous_id`/`event_id`, sem `id`/`created_at`; depois do E6 não há FK para usuário). |
 | `backend/app/models/extraction_log.py` | `event_id` referencia `events.id_event` com `ON DELETE SET NULL` (item 4). |
 | `backend/requirements.txt` | `psycopg[binary]==3.2.3`. |
 | `backend/requirements-dev.txt` | **Novo.** `pytest`, `pytest-mock`, `httpx`. |
@@ -105,8 +105,11 @@ preferir renomear o banco, basta remover os primeiros argumentos dos `mapped_col
 
 ### 5.3 Model `User` e `Favorite`
 
-`User` mapeia `usuario`. `Favorite` perdeu `id` e `created_at` porque a tabela
-`favorito` não os tem; nenhum código usava esses campos.
+`User` mapeia `usuario` e é usado pela autenticação e por `events.admin_id`.
+`Favorite` perdeu `id` e `created_at` porque a tabela `favorito` não os tem; nenhum
+código usava esses campos. Depois do E6, `Favorite` também não tem relação com
+usuário: a PK é `(id_aluno UUID, id_events)`, onde `id_aluno` vem do UUID anônimo do
+navegador.
 
 **Refatoração US 1.1/1.2 (entidade Usuário segundo o EER):** a entidade própria de
 administrador (`Admin` / tabela `admins`) foi **removida**. Pelo diagrama EER, o
@@ -144,6 +147,26 @@ Manter os dois bancos significaria manter dois comportamentos (tipos, constraint
 ordenação). O objetivo é o banco único em PostgreSQL, então o ramo SQLite foi
 removido. Quem ainda tiver `eventos.db` local pode apagá-lo.
 
+### 5.7 Favoritos anônimos e a migração `006` (E6)
+
+Até o E6, `favorito` ligava `id_usuario` a `id_events`. Como a US 6.1/6.2 não pede
+login de aluno, o frontend passou a gerar um UUID em `localStorage` e enviá-lo no
+header `X-User-Id`. O backend valida o UUID e grava `favorito.id_aluno`.
+
+A migração `database/006_migracao_favoritos_uuid.sql`:
+
+1. detecta se a coluna antiga `id_usuario` existe;
+2. se existir, remove a tabela antiga e recria `favorito` com
+   `id_aluno UUID NOT NULL`, `id_events INTEGER NOT NULL`, PK composta, FK para
+   `events(id_event)` com `ON DELETE CASCADE` e índice `ix_favorito_aluno`;
+3. se a tabela já estiver no formato novo, **não faz nada**.
+
+Os favoritos antigos são descartados de propósito: não há como derivar o UUID do
+navegador a partir de `id_usuario`. Antes de aplicar em banco com dados reais, faça
+`pg_dump`. A migração foi validada em clone staging-like com 4 favoritos antigos,
+backup/restore, duas aplicações consecutivas, seed de 8 favoritos e cascata de
+exclusão. Detalhes em [`favoritos-anonimos.md`](../dev_notes/favoritos-anonimos.md).
+
 ## 6. Pendências que não são desta migração (para o time decidir)
 
 - ~~`usuario` (modelo relacional) × `admins` (autenticação atual).~~ Resolvido na
@@ -153,11 +176,11 @@ removido. Quem ainda tiver `eventos.db` local pode apagá-lo.
 - `extraction_logs` ainda depende do `create_all`.
 - `int_event_date` / `int_event_time` (início do evento): o `int_` provavelmente é
   `init_`; vale conferir o nome antes de congelar o schema.
-- `Security.py` e `security.py` coexistem em `backend/app/core` (quebra no Windows/macOS).
 - `ExtractionLog.extracted_data` recebe uma **string** JSON (`json.dumps`) numa coluna
   JSON: funciona, mas guarda texto em vez de objeto (US 4.1).
-- Os índices da tabela `events` ainda serão adicionados (tarefa do banco); os testes
-  deles entram junto.
+- Os índices da tabela `events` já estão no schema (`ix_events_ativos_data`,
+  `ix_events_event_type`, `ix_events_title_lower`); falta apenas a verificação deles
+  em `pg_indexes` no `run_tests.py`.
 
 ## Como rodar
 
@@ -173,13 +196,17 @@ psql -U postgres -c "CREATE DATABASE eventos"
 psql -U postgres -d eventos -v ON_ERROR_STOP=1 -f database/001_schema.sql
 psql -U postgres -d eventos -v ON_ERROR_STOP=1 -f database/002_seed_eventos.sql   # opcional: 20 eventos de teste
 
+# 2.1 banco antigo (favoritos por id_usuario): faça backup e aplique a migração E6
+pg_dump "$DATABASE_URL" --format=custom --file=backup-antes-006.dump
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/006_migracao_favoritos_uuid.sql
+
 # 3. configuração: copie backend/.env.example para backend/.env e ajuste DATABASE_URL
 
 # 4. subir a API (pasta backend)
 uvicorn app.main:app --reload
 
 # 5. testes
-python database/run_tests.py          # banco: schema + seed (raiz do repositório)
+python database/run_tests.py          # banco: schema + seeds + testes (raiz do repositório)
 python -m pytest backend              # backend em PostgreSQL (raiz do repositório)
 ```
 
