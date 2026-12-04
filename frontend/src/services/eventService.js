@@ -1,6 +1,9 @@
 import { addDays, todayInRecife } from './upcomingEvents';
 
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
+const API_URL = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD ? 'https://cin-event-hub.onrender.com' : 'http://localhost:8000')
+).replace(/\/+$/, '');
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true';
 
 const LONG_DESC =

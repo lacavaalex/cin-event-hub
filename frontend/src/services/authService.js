@@ -1,4 +1,7 @@
-const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '');
+const API_URL = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD ? 'https://cin-event-hub.onrender.com' : 'http://localhost:8000')
+).replace(/\/$/, '');
 export const TOKEN_KEY = 'token';
 
 export async function login(email, password) {

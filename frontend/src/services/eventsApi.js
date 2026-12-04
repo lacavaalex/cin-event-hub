@@ -1,6 +1,9 @@
 import { getAnonymousUserId } from "./anonymousUser";
 
-const API_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const API_URL = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.PROD ? "https://cin-event-hub.onrender.com" : "http://localhost:8000")
+).replace(/\/+$/, "");
 
 export class ApiError extends Error {
   constructor(status, detail) {
